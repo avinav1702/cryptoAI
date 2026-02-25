@@ -1,0 +1,63 @@
+version: "3.9"
+
+# ── Crypto AI Council + Ollama — Docker Compose ──────────────────────────────
+# Usage:
+#   docker compose up --build
+#
+# The API will be available at http://localhost:8000
+# Swagger docs at         http://localhost:8000/docs
+# Ollama will run at      http://localhost:11434
+#
+# To pull a model into the Ollama container:
+#   docker compose exec ollama ollama pull qwen2.5:14b
+#   docker compose exec ollama ollama pull deepseek-r1:7b
+
+services:
+
+  # ── Ollama (local LLM server) ────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: crypto_ai_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama   # persist downloaded models
+    restart: unless-stopped
+    # GPU support (uncomment if you have NVIDIA GPU + nvidia-container-toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ── Crypto AI API ─────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crypto_ai_api
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434   # points to the ollama service
+      - ORCHESTRATOR_MODEL=qwen2.5:14b
+      - ANALYST_MODEL=qwen2.5:14b
+      - CRITIC_MODEL=deepseek-r1:7b
+      - DEBUG=true
+      - LOG_LEVEL=INFO
+    env_file:
+      - .env   # override any of the above with your own .env file
+    depends_on:
+      - ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  ollama_data:   # models are stored here persistently
